@@ -3,15 +3,13 @@ import os
 
 BASE_URL = "https://api.snyk.io/rest"
 SNYK_TOKEN = os.getenv("SNYK_TOKEN")
-GROUP_ID = ""
 API_VERSION = "version=2024-10-15"
 
 
 def get_organizations():
     # Step 1: Construct URL
-    url = f"{BASE_URL}/orgs?{API_VERSION}"
+    url = f"{BASE_URL}/orgs?{API_VERSION}&limit=100"
 
-    # Step 2: Define headers
     headers = {
         "Authorization": f"token {SNYK_TOKEN}",
         "Content-Type": "application/vnd.api+json",
@@ -40,19 +38,34 @@ else:
 
 
 def get_targets(org_id):
-    url = f"{BASE_URL}/orgs/{org_id}/targets?{API_VERSION}"
+    url = f"{BASE_URL}/orgs/{org_id}/targets?{API_VERSION}&limit=100"
     headers = {
         "Authorization": f"token {SNYK_TOKEN}",
         "Accept": "application/vnd.api+json",
     }
-    response = requests.get(url, headers=headers)
 
-    if response.status_code == 200:
-        targets_data = response.json().get("data", [])
-        return targets_data
-    else:
-        print(f"Error getting targets for organization {org_id}: {response.status_code}, {response.text}")
-        return None
+    all_targets = []
+
+    while url:  # keep looping until no next page
+        response = requests.get(url, headers=headers)
+        if response.status_code == 200:
+            json_response = response.json()
+            data = json_response.get("data", [])
+            all_targets.extend(data)
+
+            # Check if there’s a next link
+            next_link = json_response.get("links", {}).get("next")
+            if next_link:
+                # Ensure full URL
+                url = next_link if next_link.startswith("http") else f"https://api.snyk.io{next_link}"
+            else:
+                url = None
+        else:
+            print(f"Error getting targets for organization {org_id}: {response.status_code}, {response.text}")
+            break
+
+    return all_targets
+
 
 
 if organizations:
